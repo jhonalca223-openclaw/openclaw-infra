@@ -153,8 +153,10 @@ spec:
               command -v codex >/dev/null 2>&1
               codex --version
 
-              node openclaw.mjs config set 'agents.defaults.model.primary' 'codex/gpt-5.6-sol'
-              node openclaw.mjs config set 'agents.list[0].model.primary' 'codex/gpt-5.6-sol'
+              # No forzar Codex al arrancar: conservar el modelo primario configurado
+              # (actualmente vllm/dgx-coding) y usar Codex solo como fallback.
+              # node openclaw.mjs config set 'agents.defaults.model.primary' 'codex/gpt-5.6-sol'
+              # node openclaw.mjs config set 'agents.list[0].model.primary' 'codex/gpt-5.6-sol'
               node openclaw.mjs config set 'plugins.entries.codex.config.appServer.homeScope' 'user'
 
               echo "[startup] Iniciando OpenClaw gateway..."
