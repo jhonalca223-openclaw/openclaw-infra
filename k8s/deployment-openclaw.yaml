@@ -137,6 +137,21 @@ spec:
             - -c
             - |
               set -e
+
+              # Instalar cliente SSH si no existe
+              if ! command -v ssh >/dev/null 2>&1; then
+                echo "[startup] Instalando OpenSSH Client..."
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update
+                apt-get install -y --no-install-recommends openssh-client
+                apt-get clean
+                rm -rf /var/lib/apt/lists/*
+              else
+                echo "[startup] OpenSSH Client ya instalado."
+              fi
+
+              ssh -V
+
               PATCH="/app/dist/plugin-sdk/fetch-runtime.js"
 
               if ! grep -q "resolveActiveManagedProxyTlsOptions" "$PATCH" 2>/dev/null; then
@@ -212,6 +227,13 @@ spec:
             - name: app
               containerPort: 3000
               protocol: TCP
+
+          startupProbe:
+            tcpSocket:
+              port: 18789
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
 
           readinessProbe:
             tcpSocket:
