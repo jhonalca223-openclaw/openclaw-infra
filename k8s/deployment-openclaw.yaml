@@ -24,7 +24,7 @@ spec:
     spec:
       initContainers:
         - name: codex-install
-          image: ghcr.io/openclaw/openclaw:2026.7.1-2-arm64
+          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
           imagePullPolicy: IfNotPresent
           env:
             - name: CODEX_HOME
@@ -57,7 +57,7 @@ spec:
               mountPath: /tmp/codex-install
 
         - name: codex-auth-migrate
-          image: ghcr.io/openclaw/openclaw:2026.7.1-2-arm64
+          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
           imagePullPolicy: IfNotPresent
           env:
             - name: CODEX_HOME
@@ -130,7 +130,7 @@ spec:
 
       containers:
         - name: openclaw
-          image: ghcr.io/openclaw/openclaw:2026.7.1-2-arm64
+          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
@@ -288,7 +288,7 @@ spec:
               readOnly: true
 
         - name: codex-auth-supervisor
-          image: ghcr.io/openclaw/openclaw:2026.7.1-2-arm64
+          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
           imagePullPolicy: IfNotPresent
           env:
             - name: CODEX_HOME
