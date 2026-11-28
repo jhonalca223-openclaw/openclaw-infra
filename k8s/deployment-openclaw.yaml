@@ -228,12 +228,12 @@ spec:
               containerPort: 3000
               protocol: TCP
 
-          startupProbe:
-            tcpSocket:
-              port: 18789
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 60
+          # startupProbe:
+          #   tcpSocket:
+          #     port: 18789
+          #   periodSeconds: 10
+          #   timeoutSeconds: 5
+          #   failureThreshold: 60
 
           readinessProbe:
             tcpSocket:
