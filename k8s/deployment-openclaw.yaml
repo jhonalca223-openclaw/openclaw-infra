@@ -89,7 +89,7 @@ spec:
         envFrom:
         - configMapRef:
             name: openclaw-config
-        image: ghcr.io/openclaw/openclaw:2026.11.11-arm64
+        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 5
@@ -231,7 +231,7 @@ spec:
         env:
         - name: CODEX_HOME
           value: /root/.openclaw/codex-home
-        image: ghcr.io/openclaw/openclaw:2026.11.11-arm64
+        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         imagePullPolicy: IfNotPresent
         name: codex-auth-supervisor
         resources: {}
@@ -284,7 +284,7 @@ spec:
         env:
         - name: CODEX_HOME
           value: /tmp/codex-install
-        image: ghcr.io/openclaw/openclaw:2026.11.11-arm64
+        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         imagePullPolicy: IfNotPresent
         name: codex-install
         resources: {}
@@ -350,7 +350,7 @@ spec:
         env:
         - name: CODEX_HOME
           value: /root/.openclaw/codex-home
-        image: ghcr.io/openclaw/openclaw:2026.11.11-arm64
+        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         imagePullPolicy: IfNotPresent
         name: codex-auth-migrate
         resources: {}
@@ -374,7 +374,7 @@ spec:
       - volumeMounts:
         - name: openclaw-data
           mountPath: /root/.openclaw
-        image: ghcr.io/openclaw/openclaw:2026.11.11-arm64
+        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         command:
         - /bin/sh
         - -c
