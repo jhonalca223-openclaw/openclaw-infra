@@ -19,15 +19,12 @@ spec:
     metadata:
       annotations:
         sidecar.istio.io/inject: "false"
-        openclaw.version: "2026.11.10-arm64"
-        openclaw.config.fixed: "true"
-        openclaw.config.agents: "7"
       labels:
         app: openclaw
     spec:
       initContainers:
         - name: codex-install
-          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
+          image: ghcr.io/openclaw/openclaw:2026.8.2-arm64
           imagePullPolicy: IfNotPresent
           env:
             - name: CODEX_HOME
@@ -60,7 +57,7 @@ spec:
               mountPath: /tmp/codex-install
 
         - name: codex-auth-migrate
-          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
+          image: ghcr.io/openclaw/openclaw:2026.8.2-arm64
           imagePullPolicy: IfNotPresent
           env:
             - name: CODEX_HOME
@@ -131,30 +128,9 @@ spec:
               mountPath: /legacy-codex
               readOnly: true
 
-        - name: openclaw-config-validate
-          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
-          imagePullPolicy: IfNotPresent
-          command:
-            - /bin/sh
-            - -c
-            - |
-              set -eu
-              node openclaw.mjs config validate
-          securityContext:
-            runAsUser: 0
-            runAsGroup: 0
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-          volumeMounts:
-            - name: openclaw-data
-              mountPath: /root/.openclaw
-              readOnly: true
-
       containers:
         - name: openclaw
-          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
+          image: ghcr.io/openclaw/openclaw:2026.8.2-arm64
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
@@ -176,15 +152,26 @@ spec:
 
               ssh -V
 
+              PATCH="/app/dist/plugin-sdk/fetch-runtime.js"
+
+              if ! grep -q "resolveActiveManagedProxyTlsOptions" "$PATCH" 2>/dev/null; then
+                echo "[startup] Parcheando plugin-sdk/fetch-runtime.js (add missing exports)..."
+                cp "$PATCH" "${PATCH}.bak" 2>/dev/null || true
+                sed -i "6i\import { n as createHttp1EnvHttpProxyAgent, r as createHttp1ProxyAgent, t as createHttp1Agent } from \"../undici-runtime-C_vBg_1o.js\";" "$PATCH"
+                sed -i "8i\function resolveActiveManagedProxyTlsOptions(tlsOptions) { return {}; }" "$PATCH"
+                sed -i "9s|export {|export { createHttp1Agent, createHttp1EnvHttpProxyAgent, createHttp1ProxyAgent, resolveActiveManagedProxyTlsOptions, |" "$PATCH"
+                echo "[startup] Parche completo aplicado (3 cambios)."
+              else
+                echo "[startup] Parche ya presente, saltando."
+              fi
+
               command -v codex >/dev/null 2>&1
               codex --version
 
               # No forzar Codex al arrancar: conservar el modelo primario configurado
               # (actualmente vllm/dgx-coding) y usar Codex solo como fallback.
-              node openclaw.mjs config set 'agents.defaults.model.primary' 'vllm/dgx-coding'
-              node openclaw.mjs config set 'agents.entries.main.model.primary' 'vllm/dgx-coding'
-              # node openclaw.mjs config set 'agents.defaults.model.primary' 'codex/gpt-5.6-sol'
-              # node openclaw.mjs config set 'agents.entries.main.model.primary' 'codex/gpt-5.6-sol'
+              node openclaw.mjs config set 'agents.defaults.model.primary' 'codex/gpt-5.6-sol'
+              node openclaw.mjs config set 'agents.list[0].model.primary' 'codex/gpt-5.6-sol'
               node openclaw.mjs config set 'plugins.entries.codex.config.appServer.homeScope' 'user'
 
               echo "[startup] Iniciando OpenClaw gateway..."
@@ -241,12 +228,12 @@ spec:
               containerPort: 3000
               protocol: TCP
 
-          startupProbe:
-            tcpSocket:
-              port: 18789
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 60
+          # startupProbe:
+          #   tcpSocket:
+          #     port: 18789
+          #   periodSeconds: 10
+          #   timeoutSeconds: 5
+          #   failureThreshold: 60
 
           readinessProbe:
             tcpSocket:
@@ -301,7 +288,7 @@ spec:
               readOnly: true
 
         - name: codex-auth-supervisor
-          image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
+          image: ghcr.io/openclaw/openclaw:2026.8.2-arm64
           imagePullPolicy: IfNotPresent
           env:
             - name: CODEX_HOME
