@@ -142,6 +142,8 @@ spec:
             runAsGroup: 0
             allowPrivilegeEscalation: false
             capabilities:
+              add:
+                - DAC_OVERRIDE
               drop:
                 - ALL
           volumeMounts:
