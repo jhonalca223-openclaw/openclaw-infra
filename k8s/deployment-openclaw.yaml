@@ -143,6 +143,9 @@ spec:
         - mountPath: /root/.ssh
           name: ssh-keys
           readOnly: true
+        - mountPath: /etc/dgx-ssh
+          name: dgx-ssh
+          readOnly: true
         - mountPath: /root/.kube
           name: kubeconfig
           readOnly: true
@@ -430,6 +433,10 @@ spec:
         secret:
           defaultMode: 384
           secretName: openclaw-ssh-keys
+      - name: dgx-ssh
+        secret:
+          defaultMode: 0400
+          secretName: dgx-ssh
       - configMap:
           defaultMode: 384
           name: runner-kubeconfig
