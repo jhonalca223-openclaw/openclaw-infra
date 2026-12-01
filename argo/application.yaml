@@ -12,8 +12,6 @@ spec:
     repoURL: https://github.com/jhonalca223-openclaw/openclaw-infra.git
     targetRevision: main
     path: .
-    kustomize:
-      namespace: openclaw
   destination:
     server: https://kubernetes.default.svc
     namespace: openclaw
