@@ -44,8 +44,11 @@ spec:
 
           ssh -V
 
-          command -v codex >/dev/null 2>&1
-          codex --version
+          if command -v codex >/dev/null 2>&1; then
+            codex --version || true
+          else
+            echo "[startup] Codex no disponible; iniciando sin Codex."
+          fi
 
           # No forzar Codex al arrancar: conservar el modelo primario configurado
           # (actualmente vllm/dgx-coding) y usar Codex solo como fallback.
@@ -83,8 +86,6 @@ spec:
               key: RUNNER_PASSWORD
               name: openclaw-secrets
               optional: false
-        - name: PATH
-          value: /opt/codex-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         - name: CODEX_HOME
           value: /root/.openclaw/codex-home
         envFrom:
@@ -135,8 +136,6 @@ spec:
             - ALL
           runAsUser: 0
         volumeMounts:
-        - mountPath: /opt/codex-bin
-          name: codex-runtime
         - mountPath: /root/.openclaw
           name: openclaw-data
         - mountPath: /app/logs
@@ -159,104 +158,6 @@ spec:
             port: 18789
           periodSeconds: 10
           timeoutSeconds: 5
-      - command:
-        - /bin/sh
-        - -c
-        - |
-          set -u
-          last_state=""
-          initial="${SUPERVISOR_INITIAL_STATE:-}"
-          backup_dir="$CODEX_HOME/.auth-backup"
-          backup_file="$backup_dir/auth.json"
-
-          # Estado inicial derivado de la perspectiva del init container.
-          # Evita que un pod en carrera (maxSurge=1) borre el backup bueno
-          # del PVC compartido por otro pod sano.
-          case "$initial" in
-            restored_from_legacy)
-              last_state="AUTH_SEEDED"
-              ;;
-          esac
-
-          mkdir -p "$backup_dir"
-          chmod 0700 "$backup_dir"
-
-          while true; do
-            state=""
-            detail=""
-
-            if [ ! -s "$CODEX_HOME/auth.json" ]; then
-              if [ -s "$backup_file" ]; then
-                cp "$backup_file" "$CODEX_HOME/auth.json.tmp"
-                chmod 0600 "$CODEX_HOME/auth.json.tmp"
-                mv -f "$CODEX_HOME/auth.json.tmp" "$CODEX_HOME/auth.json"
-                state="AUTH_RESTORED"
-                detail="auth.json was restored atomically from the PVC backup"
-              else
-                state="AUTH_MISSING"
-                detail="auth.json and its PVC backup are absent"
-              fi
-            else
-              login_status="$(/opt/codex-bin/codex login status 2>&1 || true)"
-              if printf '%s' "$login_status" | grep -q "Logged in"; then
-                if [ ! -s "$backup_file" ] || ! cmp -s "$CODEX_HOME/auth.json" "$backup_file"; then
-                  cp "$CODEX_HOME/auth.json" "$backup_file.tmp"
-                  chmod 0600 "$backup_file.tmp"
-                  mv -f "$backup_file.tmp" "$backup_file"
-                  state="AUTH_BACKUP_UPDATED"
-                  detail="authenticated auth.json was copied atomically to the PVC backup"
-                else
-                  state="AUTH_PRESENT"
-                  detail="Codex reports a logged-in ChatGPT profile"
-                fi
-              else
-                # auth.json existe pero no valida: si hay backup bueno,
-                # se restaura para no dejar el pod sin credencial.
-                if [ -s "$backup_file" ] && ! cmp -s "$CODEX_HOME/auth.json" "$backup_file"; then
-                  cp "$backup_file" "$CODEX_HOME/auth.json.tmp"
-                  chmod 0600 "$CODEX_HOME/auth.json.tmp"
-                  mv -f "$CODEX_HOME/auth.json.tmp" "$CODEX_HOME/auth.json"
-                  state="AUTH_REPAIRED"
-                  detail="invalid auth.json replaced by the PVC backup"
-                else
-                  state="AUTH_INVALID_OR_UNAVAILABLE"
-                  detail="codex login status did not report an authenticated profile"
-                fi
-              fi
-            fi
-
-            if [ "$state" != "$last_state" ]; then
-              echo "[codex-auth-supervisor] state=$state detail=$detail"
-              last_state="$state"
-            fi
-
-            sleep 60
-          done
-        env:
-        - name: CODEX_HOME
-          value: /root/.openclaw/codex-home
-        
-        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
-        imagePullPolicy: IfNotPresent
-        name: codex-auth-supervisor
-        resources: {}
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            add:
-            - DAC_OVERRIDE
-            - CHOWN
-            - FOWNER
-            drop:
-            - ALL
-          runAsGroup: 0
-          runAsUser: 0
-        volumeMounts:
-        - mountPath: /opt/codex-bin
-          name: codex-runtime
-          readOnly: true
-        - mountPath: /root/.openclaw
-          name: openclaw-data
       - name: openclaw-proxy-sync
         image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         imagePullPolicy: IfNotPresent
@@ -325,186 +226,9 @@ spec:
         - svc.cluster.local
         - cluster.local
       dnsPolicy: None
-      initContainers:
-      - command:
-        - /bin/sh
-        - -c
-        - |
-          set -eu
-          mkdir -p "$CODEX_HOME"
-          if [ ! -x "$CODEX_HOME/packages/standalone/current/bin/codex" ]; then
-            echo "[codex-install] Instalando Codex CLI 0.166.0 en un volumen temporal aislado..."
-            command -v curl >/dev/null 2>&1
-            curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 CODEX_HOME="$CODEX_HOME" TAR_OPTIONS=--no-same-owner sh -s -- --release 0.166.0
-          fi
-          test -x "$CODEX_HOME/packages/standalone/current/bin/codex"
-          cp "$CODEX_HOME/packages/standalone/current/bin/codex" /shared/codex
-          chmod 0555 /shared/codex
-          echo "[codex-install] Codex CLI is available."
-        env:
-        - name: CODEX_HOME
-          value: /tmp/codex-install
-        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
-        imagePullPolicy: IfNotPresent
-        name: codex-install
-        resources: {}
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-            - ALL
-          runAsUser: 0
-        volumeMounts:
-        - mountPath: /shared
-          name: codex-runtime
-        - mountPath: /tmp/codex-install
-          name: codex-install-home
-      - command:
-        - /bin/sh
-        - -c
-        - |
-          set -eu
-          mkdir -p "$CODEX_HOME"
-
-          # Los candidatos se prueban en orden: backup propio del PVC y,
-          # como ultimo recurso, el auth.json historico que vive dentro de
-          # openclaw-data (hostPath persistente y fuera del PVC efimero).
-          # El directorio legacy puede no existir: por eso no se exige.
-          restore_from() {
-            src="$1"
-            [ -s "$src" ] || return 1
-            tmp="$CODEX_HOME/.auth.json.seed.$$"
-            cp "$src" "$tmp"
-            chmod 0600 "$tmp"
-            mv -f "$tmp" "$CODEX_HOME/auth.json"
-            echo "[codex-auth-migrate] Seeded auth.json from $src"
-            return 0
-          }
-
-          if [ ! -s "$CODEX_HOME/auth.json" ]; then
-            restore_from "$CODEX_HOME/.auth-backup/auth.json" \
-              || restore_from /legacy-codex/auth.json \
-              || echo "[codex-auth-migrate] No seed available; waiting for codex-auth-supervisor."
-          fi
-
-          # Sembrar el backup del propio PVC para que el supervisor tenga
-          # de donde restaurar sin depender del hostPath.
-          if [ -s "$CODEX_HOME/auth.json" ]; then
-            mkdir -p "$CODEX_HOME/.auth-backup"
-            chmod 0700 "$CODEX_HOME/.auth-backup"
-            if [ ! -s "$CODEX_HOME/.auth-backup/auth.json" ] \
-              || ! cmp -s "$CODEX_HOME/auth.json" "$CODEX_HOME/.auth-backup/auth.json"; then
-              cp "$CODEX_HOME/auth.json" "$CODEX_HOME/.auth-backup/auth.json.tmp"
-              chmod 0600 "$CODEX_HOME/.auth-backup/auth.json.tmp"
-              mv -f "$CODEX_HOME/.auth-backup/auth.json.tmp" "$CODEX_HOME/.auth-backup/auth.json"
-            fi
-          fi
-
-          # No se aborta el arranque: el supervisor repara en caliente.
-          # Solo se informa el estado para diagnostico.
-          if [ -s "$CODEX_HOME/auth.json" ]; then
-            echo "[codex-auth-migrate] auth.json present."
-          else
-            echo "[codex-auth-migrate] WARNING: auth.json absent after seeding." >&2
-          fi
-        env:
-        - name: CODEX_HOME
-          value: /root/.openclaw/codex-home
-        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
-        imagePullPolicy: IfNotPresent
-        name: codex-auth-migrate
-        resources: {}
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            add:
-            - DAC_OVERRIDE
-            - CHOWN
-            - FOWNER
-            drop:
-            - ALL
-          runAsGroup: 0
-          runAsUser: 0
-        volumeMounts:
-        - mountPath: /root/.openclaw
-          name: openclaw-data
-        - mountPath: /legacy-codex
-          name: legacy-codex-data
-          readOnly: true
-      - volumeMounts:
-        - name: openclaw-data
-          mountPath: /root/.openclaw
-        - name: kubectl-binary
-          mountPath: /usr/local/bin/kubectl
-          readOnly: true
-        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
-        command:
-        - /bin/sh
-        - -c
-        - |-
-          set -eu
-          backup="/root/.openclaw/recovery-backup-20261128"
-          if [ ! -d "$backup" ]; then
-            mkdir -m 700 "$backup"
-            cp -p /root/.openclaw/openclaw.json "$backup/"
-            for dir in state agents; do
-              if [ -d "/root/.openclaw/$dir" ]; then
-                mkdir -p "$backup/$dir"
-                find "/root/.openclaw/$dir" -type f \( -name '*.sqlite*' -o -name '*.db*' \) -exec cp --parents -p {} "$backup/" \;
-              fi
-            done
-          fi
-          chown -R 0:0 /root/.openclaw
-          node openclaw.mjs doctor --fix --non-interactive
-
-          # Resolver las IPs actuales y Ready de los pods Istio evita confiar
-          # en todo el PodCIDR. El sidecar openclaw-proxy-sync revalida esto.
-          kubectl -n istio-system get pods -l app=istio-ingressgateway \
-            -o json > /tmp/istio-proxy-pods.json
-          node <<'NODE'
-          const fs = require('fs');
-          const net = require('net');
-          const path = '/root/.openclaw/openclaw.json';
-          const data = JSON.parse(fs.readFileSync('/tmp/istio-proxy-pods.json', 'utf8'));
-          const proxies = (data.items || [])
-            .filter((pod) => pod.status?.phase === 'Running' && !pod.metadata?.deletionTimestamp)
-            .filter((pod) => (pod.status?.conditions || []).some((c) => c.type === 'Ready' && c.status === 'True'))
-            .map((pod) => pod.status?.podIP)
-            .filter((ip) => ip && net.isIP(ip)).sort();
-          if (!proxies.length) throw new Error('No se encontraron IPs de istio-ingressgateway');
-          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
-          config.gateway ??= {};
-          config.gateway.trustedProxies = proxies;
-          const tmp = path + '.tmp';
-          fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-          fs.renameSync(tmp, path);
-          NODE
-
-          node openclaw.mjs config validate
-        securityContext:
-          allowPrivilegeEscalation: false
-          runAsGroup: 0
-          runAsUser: 0
-          capabilities:
-            drop:
-            - ALL
-            add:
-            - DAC_OVERRIDE
-            - CHOWN
-            - FOWNER
-        name: openclaw-config-validate
-        imagePullPolicy: IfNotPresent
       nodeSelector:
         kubernetes.io/hostname: rasppi516
       volumes:
-      - emptyDir: {}
-        name: codex-runtime
-      - emptyDir: {}
-        name: codex-install-home
-      - hostPath:
-          path: /opt/openclaw/openclaw-data/codex-home
-          type: DirectoryOrCreate
-        name: legacy-codex-data
       - hostPath:
           path: /opt/openclaw/openclaw-data
           type: Directory
@@ -519,7 +243,7 @@ spec:
           secretName: openclaw-ssh-keys
       - name: dgx-ssh
         secret:
-          defaultMode: 0400
+          defaultMode: 256
           secretName: dgx-ssh
       - configMap:
           defaultMode: 384
