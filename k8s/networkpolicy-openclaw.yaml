@@ -65,8 +65,6 @@ spec:
         matchLabels:
           kubernetes.io/metadata.name: openclaw
     ports:
-    - port: 18789
-      protocol: TCP
     - port: 18791
       protocol: TCP
     - port: 3000

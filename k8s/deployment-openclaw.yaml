@@ -22,6 +22,7 @@ spec:
       labels:
         app: openclaw
     spec:
+      serviceAccountName: openclaw-proxy-sync
       containers:
       - command:
         - /bin/sh
@@ -255,6 +256,61 @@ spec:
           readOnly: true
         - mountPath: /root/.openclaw
           name: openclaw-data
+      - name: openclaw-proxy-sync
+        image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/sh
+        - -c
+        - |-
+          set -u
+          while true; do
+            if kubectl -n istio-system get pods -l app=istio-ingressgateway -o json > /tmp/istio-proxy-pods.json 2>/dev/null; then
+              node <<'NODE' || true
+          const fs = require('fs');
+          const net = require('net');
+          const path = '/root/.openclaw/openclaw.json';
+          const data = JSON.parse(fs.readFileSync('/tmp/istio-proxy-pods.json', 'utf8'));
+          const proxies = (data.items || [])
+            .filter((pod) => pod.status?.phase === 'Running' && !pod.metadata?.deletionTimestamp)
+            .filter((pod) => (pod.status?.conditions || []).some((c) => c.type === 'Ready' && c.status === 'True'))
+            .map((pod) => pod.status?.podIP)
+            .filter((ip) => ip && net.isIP(ip))
+            .sort();
+          if (!proxies.length) throw new Error('No hay pods Istio Ready');
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          config.gateway ??= {};
+          const current = JSON.stringify(config.gateway.trustedProxies || []);
+          if (current !== JSON.stringify(proxies)) {
+            config.gateway.trustedProxies = proxies;
+            const tmp = path + '.proxy-sync.tmp';
+            fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+            fs.renameSync(tmp, path);
+            console.log('[proxy-sync] trustedProxies actualizado:', proxies.join(','));
+          }
+          NODE
+            fi
+            sleep 15
+          done
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /root/.openclaw
+          name: openclaw-data
+        - mountPath: /usr/local/bin/kubectl
+          name: kubectl-binary
+          readOnly: true
       dnsConfig:
         nameservers:
         - 10.43.0.10
@@ -377,6 +433,9 @@ spec:
       - volumeMounts:
         - name: openclaw-data
           mountPath: /root/.openclaw
+        - name: kubectl-binary
+          mountPath: /usr/local/bin/kubectl
+          readOnly: true
         image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         command:
         - /bin/sh
@@ -396,6 +455,30 @@ spec:
           fi
           chown -R 0:0 /root/.openclaw
           node openclaw.mjs doctor --fix --non-interactive
+
+          # Resolver las IPs actuales y Ready de los pods Istio evita confiar
+          # en todo el PodCIDR. El sidecar openclaw-proxy-sync revalida esto.
+          kubectl -n istio-system get pods -l app=istio-ingressgateway \
+            -o json > /tmp/istio-proxy-pods.json
+          node <<'NODE'
+          const fs = require('fs');
+          const net = require('net');
+          const path = '/root/.openclaw/openclaw.json';
+          const data = JSON.parse(fs.readFileSync('/tmp/istio-proxy-pods.json', 'utf8'));
+          const proxies = (data.items || [])
+            .filter((pod) => pod.status?.phase === 'Running' && !pod.metadata?.deletionTimestamp)
+            .filter((pod) => (pod.status?.conditions || []).some((c) => c.type === 'Ready' && c.status === 'True'))
+            .map((pod) => pod.status?.podIP)
+            .filter((ip) => ip && net.isIP(ip)).sort();
+          if (!proxies.length) throw new Error('No se encontraron IPs de istio-ingressgateway');
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          config.gateway ??= {};
+          config.gateway.trustedProxies = proxies;
+          const tmp = path + '.tmp';
+          fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+          fs.renameSync(tmp, path);
+          NODE
+
           node openclaw.mjs config validate
         securityContext:
           allowPrivilegeEscalation: false
