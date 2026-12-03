@@ -74,6 +74,12 @@ spec:
               key: OPENAI_API_KEY
               name: openclaw-secrets
               optional: true
+        - name: VLLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: VLLM_API_KEY
+              name: openclaw-vllm
+              optional: false
         - name: RUNNER_USERNAME
           valueFrom:
             secretKeyRef:
