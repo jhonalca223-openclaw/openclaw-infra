@@ -56,6 +56,14 @@ spec:
           echo "[startup] Iniciando OpenClaw gateway..."
           exec node openclaw.mjs gateway --allow-unconfigured
         env:
+        # OpenClaw resolves gateway token auth from OPENCLAW_GATEWAY_TOKEN.
+        # Keep the legacy alias for existing local tooling.
+        - name: OPENCLAW_GATEWAY_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: OPENCLAW_GATEWAY_TOKEN
+              name: openclaw-secrets
+              optional: false
         - name: GATEWAY_AUTH_TOKEN
           valueFrom:
             secretKeyRef:
