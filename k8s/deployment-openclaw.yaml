@@ -88,6 +88,12 @@ spec:
               key: VLLM_API_KEY
               name: openclaw-vllm
               optional: false
+        - name: RSC_BRAIN_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: RSC_BRAIN_TOKEN
+              name: rsc-brain-auth
+              optional: false
         - name: RUNNER_USERNAME
           valueFrom:
             secretKeyRef:
