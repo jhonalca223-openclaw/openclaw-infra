@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: nod
+  namespace: nod
+spec:
+  ports:
+    - name: http
+      port: 4310
+      targetPort: 4310
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: nod
+  namespace: nod
+subsets:
+  - addresses:
+      - ip: 10.0.0.110
+    ports:
+      - name: http
+        port: 4310
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: nod
+  namespace: nod
+spec:
+  hosts:
+    - nod.kdvops.com
+  gateways:
+    - istio-system/kdvops-gateway
+  http:
+    - route:
+        - destination:
+            host: nod.nod.svc.cluster.local
+            port:
+              number: 4310
