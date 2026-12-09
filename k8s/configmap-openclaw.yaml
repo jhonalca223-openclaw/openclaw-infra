@@ -26,12 +26,22 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: openclaw-ssh-tools
+  name: openclaw-agent-tools
 data:
-  rasppi3: |
+  remote-ssh: |
     #!/bin/bash
+    set -euo pipefail
 
     : "${SSHPASS:?Variable SSHPASS no configurada}"
+
+    if [ "$#" -lt 3 ]; then
+      echo "Usage: remote-ssh HOST USER COMMAND"
+      exit 1
+    fi
+
+    HOST="$1"
+    USER="$2"
+    shift 2
 
     exec sshpass -e ssh -T \
       -o BatchMode=no \
@@ -43,4 +53,16 @@ data:
       -o ConnectTimeout=10 \
       -o ServerAliveInterval=5 \
       -o ServerAliveCountMax=2 \
-      ai-agent@10.0.0.10 "$@"
+      "${USER}@${HOST}" "$@"
+
+  check-host: |
+    #!/bin/bash
+    ping -c 2 -W 3 "$1"
+
+  check-port: |
+    #!/bin/bash
+    nc -zv -w 5 "$1" "$2"
+
+  check-http: |
+    #!/bin/bash
+    curl -fsS --max-time 10 "$1"
