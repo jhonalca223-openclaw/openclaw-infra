@@ -88,6 +88,29 @@ spec:
               key: VLLM_API_KEY
               name: openclaw-vllm
               optional: false
+        - name: VLLM_API_KEY2
+          valueFrom:
+            secretKeyRef:
+              name: llm-api-keys
+              key: vllm
+        - name: GPUSTACK_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: llm-api-keys
+              key: gpustack
+      
+        - name: STRATA_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: llm-api-keys
+              key: strata
+      
+        - name: NEWAPI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: llm-api-keys
+              key: newapi
+
         - name: RSC_BRAIN_TOKEN
           valueFrom:
             secretKeyRef:
