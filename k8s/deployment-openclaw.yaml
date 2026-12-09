@@ -273,3 +273,7 @@ spec:
           path: /usr/local/bin/kubectl
           type: File
         name: kubectl-binary
+      - name: ssh-tools
+        configMap:
+          name: openclaw-ssh-tools
+          defaultMode: 0755
