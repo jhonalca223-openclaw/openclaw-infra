@@ -172,6 +172,9 @@ spec:
         - mountPath: /usr/local/bin/kubectl
           name: kubectl-binary
           readOnly: true
+        - name: agent-tools
+          mountPath: /opt/agent-tools/bin
+          readOnly: true
         startupProbe:
           failureThreshold: 60
           tcpSocket:
@@ -273,7 +276,7 @@ spec:
           path: /usr/local/bin/kubectl
           type: File
         name: kubectl-binary
-      - name: ssh-tools
+      - name: agent-tools
         configMap:
-          name: openclaw-ssh-tools
+          name: openclaw-agent-tools
           defaultMode: 0755
