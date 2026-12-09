@@ -21,6 +21,7 @@ RUN apk add --no-cache \
     tzdata \
     nodejs \
     npm \
+    sshpass \
     && rm -rf /var/cache/apk/*
 
 # Install kubectl (ARM64)
