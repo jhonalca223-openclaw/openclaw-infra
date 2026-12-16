@@ -16,7 +16,7 @@ metadata:
   namespace: nod
 subsets:
   - addresses:
-      - ip: 10.0.0.110
+      - ip: 10.0.0.111
     ports:
       - name: http
         port: 4310
