@@ -60,6 +60,24 @@ spec:
           # No forzar Codex al arrancar: conservar el modelo primario configurado
           # (actualmente vllm/dgx-coding) y usar Codex solo como fallback.
 
+          # Ajustar el provider vllm al Service interno de New API (sin Cloudflare).
+          # Fuente de verdad: ConfigMap openclaw-vllm-internal (GitOps).
+          if [ -n "${VLLM_BASE_URL:-}" ] && [ -f /root/.openclaw/openclaw.json ]; then
+            node -e '
+              const fs = require("fs");
+              const p = "/root/.openclaw/openclaw.json";
+              const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
+              const url = process.env.VLLM_BASE_URL;
+              if (cfg.models && cfg.models.providers && cfg.models.providers.vllm) {
+                if (cfg.models.providers.vllm.baseUrl !== url) {
+                  cfg.models.providers.vllm.baseUrl = url;
+                  fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+                  console.log("[startup] vllm.baseUrl -> " + url);
+                }
+              }
+            ' || echo "[startup] WARN: no se pudo ajustar vllm.baseUrl"
+          fi
+
           echo "[startup] Iniciando OpenClaw gateway..."
           exec node openclaw.mjs gateway --allow-unconfigured
         env:
@@ -141,6 +159,8 @@ spec:
         envFrom:
         - configMapRef:
             name: openclaw-config
+        - configMapRef:
+            name: openclaw-vllm-internal
         image: ghcr.io/openclaw/openclaw:2026.11.10-arm64
         imagePullPolicy: IfNotPresent
         livenessProbe:

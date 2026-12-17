@@ -66,3 +66,15 @@ data:
   check-http: |
     #!/bin/bash
     curl -fsS --max-time 10 "$1"
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openclaw-vllm-internal
+  namespace: openclaw
+data:
+  # Base URL interna del gateway New API dentro del cluster.
+  # Se usa en lugar de https://api.kdvops.com/v1 para evitar el proxy de
+  # Cloudflare (timeout 100s -> HTTP 524 en respuestas largas sin streaming).
+  VLLM_BASE_URL: "http://new-api.new-api.svc.cluster.local:3000/v1"
