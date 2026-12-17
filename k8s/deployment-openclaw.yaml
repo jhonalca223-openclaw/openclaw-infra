@@ -15,6 +15,12 @@ spec:
     canary:
       maxSurge: 0
       maxUnavailable: 1
+      # NOTE: canary with maxSurge=0/maxUnavailable=1 already replaces the pod
+      # before creating the new one (Recreate-like behavior for single replica).
+      # The gateway state lock is held on a shared hostPath; a pod killed with
+      # SIGKILL leaves an orphaned lock that blocks the next pod's startup.
+      # The preStop hook below + longer grace period give the gateway time to
+      # release the lock cleanly on shutdown.
   template:
     metadata:
       annotations:
@@ -22,6 +28,7 @@ spec:
       labels:
         app: openclaw
     spec:
+      terminationGracePeriodSeconds: 90
       serviceAccountName: openclaw-proxy-sync
       containers:
       - command:
@@ -143,6 +150,19 @@ spec:
           tcpSocket:
             port: 18789
         name: openclaw
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - /bin/sh
+              - -c
+              - |
+                # Give the gateway a chance to drain and release its state lock
+                # before SIGKILL. The lock is on a shared hostPath; an orphaned
+                # lock blocks the next pod from starting (GatewayLockError wait).
+                echo "[preStop] signalling gateway drain..."
+                openclaw gateway drain --timeout 60 || true
+                sleep 5
         ports:
         - containerPort: 18789
           name: gateway
